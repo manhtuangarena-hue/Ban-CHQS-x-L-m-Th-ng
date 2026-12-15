@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hệ thống Khai báo Quân nhân Nghỉ phép - Ban CHQS xã Lâm Thượng</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="site-header">
+    <div class="header-inner">
+      <div class="brand-row">
+        <div class="emblem" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <path d="M12 2l2.92 6.26L21.8 9.2l-5 4.73 1.24 6.82L12 17.44l-6.04 3.31 1.24-6.82-5-4.73 6.88-.94z"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="subtitle">Quân đội nhân dân Việt Nam &bull; Ban Chỉ huy Quân sự</div>
+          <h1>HỆ THỐNG KHAI BÁO QUÂN NHÂN NGHỈ PHÉP - BAN CHQS XÃ LÂM THƯỢNG</h1>
+        </div>
+      </div>
+
+      <nav class="nav-tabs" aria-label="Điều hướng hệ thống">
+        <button type="button" class="nav-tab active" data-tab="declaration">
+          Trang Khai báo
+        </button>
+        <button type="button" class="nav-tab" data-tab="management">
+          Quản lý &amp; Theo dõi
+        </button>
+        <button type="button" id="nav-qr-btn" class="nav-tab nav-tab-qr">
+          Mã QR khai báo
+        </button>
+      </nav>
+    </div>
+  </header>
+
+  <main class="main-container">
+    <!-- ==================== TRANG KHAI BÁO ==================== -->
+    <section id="view-declaration" class="view-section active">
+      <div class="form-wrapper">
+        <div id="declaration-form-card" class="card">
+          <div class="card-header">
+            <h2>Tờ khai báo quân nhân nghỉ phép tại địa phương</h2>
+            <p>Dành cho chiến sĩ hoặc Thôn đội trưởng khai báo ngay khi về địa phương (bắt buộc nhập đầy đủ các mục có dấu <span class="required">*</span>).</p>
+          </div>
+
+          <div id="form-error" class="alert-error" role="alert"></div>
+
+          <form id="declaration-form" novalidate>
+            <div class="form-grid">
+              <div class="form-group">
+                <label for="fullName">Họ và tên chiến sĩ <span class="required">*</span></label>
+                <input type="text" id="fullName" name="fullName" placeholder="Ví dụ: Hoàng Văn Minh" required />
+              </div>
+
+              <div class="form-group">
+                <label for="rankPosition">Cấp bậc, chức vụ <span class="required">*</span></label>
+                <input type="text" id="rankPosition" name="rankPosition" placeholder="Ví dụ: Trung sĩ - Tiểu đội trưởng" required />
+              </div>
+
+              <div class="form-group full-width">
+                <label for="unit">Đơn vị công tác (Tiểu đoàn, Trung đoàn...) <span class="required">*</span></label>
+                <input type="text" id="unit" name="unit" placeholder="Ví dụ: Tiểu đoàn 2, Trung đoàn 174, Sư đoàn 316" required />
+              </div>
+
+              <div class="form-group">
+                <label for="village">Thôn cư trú <span class="required">*</span></label>
+                <select id="village" name="village" required>
+                  <option value="">-- Chọn thôn trên địa bàn xã Lâm Thượng --</option>
+                </select>
+              </div>
+
+              <div class="form-group">
+                <label for="phone">Số điện thoại liên hệ <span class="required">*</span></label>
+                <input type="tel" id="phone" name="phone" placeholder="Ví dụ: 0984123456" required />
+              </div>
+
+              <div class="form-group full-width">
+                <label>Hình thức nghỉ <span class="required">*</span></label>
+                <div class="radio-pills">
+                  <label class="radio-pill">
+                    <input type="radio" name="leaveType" value="Nghỉ phép năm" checked />
+                    <span>Nghỉ phép năm</span>
+                  </label>
+                  <label class="radio-pill">
+                    <input type="radio" name="leaveType" value="Nghỉ tranh thủ" />
+                    <span>Nghỉ tranh thủ</span>
+                  </label>
+                  <label class="radio-pill">
+                    <input type="radio" name="leaveType" value="Nghỉ phép đặc biệt" />
+                    <span>Nghỉ phép đặc biệt</span>
+                  </label>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="startDate">Ngày bắt đầu nghỉ phép (ngày/tháng/năm) <span class="required">*</span></label>
+                <div class="date-input-wrap">
+                  <input type="text" id="startDate" name="startDate" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" required />
+                  <input type="date" id="startDatePicker" class="hidden-date-picker" tabindex="-1" aria-hidden="true" />
+                  <button type="button" class="date-picker-btn" data-target="startDatePicker" title="Chọn từ lịch" aria-label="Chọn ngày bắt đầu từ lịch">
+                    &#128197;
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-group">
+                <label for="returnDate">Ngày phải trả phép (ngày/tháng/năm) <span class="required">*</span></label>
+                <div class="date-input-wrap">
+                  <input type="text" id="returnDate" name="returnDate" inputmode="numeric" maxlength="10" placeholder="dd/mm/yyyy" required />
+                  <input type="date" id="returnDatePicker" class="hidden-date-picker" tabindex="-1" aria-hidden="true" />
+                  <button type="button" class="date-picker-btn" data-target="returnDatePicker" title="Chọn từ lịch" aria-label="Chọn ngày trả phép từ lịch">
+                    &#128197;
+                  </button>
+                </div>
+              </div>
+
+              <div class="form-group full-width">
+                <label for="permitNumber">Số giấy nghỉ phép <span class="required">*</span></label>
+                <input type="text" id="permitNumber" name="permitNumber" placeholder="Ví dụ: GP-174/2026" required />
+              </div>
+
+              <div class="form-group full-width">
+                <label for="permitImage">Tải ảnh chụp Giấy nghỉ phép (tùy chọn)</label>
+                <div class="upload-box" id="upload-box">
+                  <input type="file" id="permitImage" accept="image/*" hidden />
+                  <p style="font-weight: 600; color: var(--army-green);">Nhấn để chọn hoặc chụp ảnh Giấy nghỉ phép</p>
+                  <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 4px;">Hỗ trợ JPG, PNG, WEBP (tối đa 6MB)</p>
+                </div>
+                <div id="upload-preview" class="upload-preview">
+                  <img id="preview-img" src="" alt="Xem trước ảnh giấy nghỉ phép" />
+                  <div style="flex: 1;">
+                    <div id="preview-name" style="font-weight: 600; font-size: 0.88rem;"></div>
+                    <div style="font-size: 0.8rem; color: var(--text-muted);">Ảnh đã sẵn sàng tải lên</div>
+                  </div>
+                  <button type="button" id="remove-image-btn" class="btn btn-outline btn-sm">Xóa ảnh</button>
+                </div>
+              </div>
+
+              <div class="form-group full-width">
+                <button type="submit" id="submit-btn" class="btn btn-primary btn-submit-lg">
+                  Gửi khai báo
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <!-- Sau khi gửi thành công -->
+        <div id="declaration-success-card" class="card success-panel">
+          <div class="card-header">
+            <h2 style="color: #15803D;">&#10004; Khai báo nghỉ phép thành công</h2>
+            <p>Mã hồ sơ khai báo: <strong id="success-id"></strong></p>
+          </div>
+
+          <div class="discipline-reminder">
+            <h3>&#9733; Nhắc nhở chấp hành kỷ luật</h3>
+            <p>
+              Đề nghị đồng chí <strong>chấp hành nghiêm kỷ luật quân đội và quy định địa phương</strong> trong suốt thời gian nghỉ phép tại xã Lâm Thượng; giữ liên lạc thường xuyên với Ban CHQS xã, Thôn đội trưởng và trả phép lên đơn vị đúng thời gian quy định.
+            </p>
+          </div>
+
+          <div id="success-summary" class="summary-grid"></div>
+
+          <div class="success-actions">
+            <button type="button" id="download-slip-btn" class="btn btn-gold">
+              Tải phiếu xác nhận đã khai báo
+            </button>
+            <button type="button" id="new-declaration-btn" class="btn btn-outline">
+              Khai báo trường hợp khác
+            </button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== TRANG QUẢN LÝ & THEO DÕI ==================== -->
+    <section id="view-management" class="view-section">
+      <!-- Màn hình đăng nhập phân quyền 2 cấp độ -->
+      <div id="login-panel" class="card login-card">
+        <div class="card-header">
+          <h2>Đăng nhập Quản lý &amp; Theo dõi</h2>
+          <p>Chọn vai trò công tác để đăng nhập hệ thống.</p>
+        </div>
+
+        <div id="login-error" class="alert-error" role="alert"></div>
+
+        <div class="role-toggle" role="tablist" aria-label="Chọn vai trò đăng nhập">
+          <button type="button" class="role-btn active" data-login-type="admin">
+            Cán bộ Ban CHQS xã
+          </button>
+          <button type="button" class="role-btn" data-login-type="village_leader">
+            Thôn đội trưởng
+          </button>
+        </div>
+
+        <form id="login-form">
+          <div id="login-village-group" class="form-group" style="margin-bottom: 14px; display: none;">
+            <label for="login-village">Chọn tên Thôn <span class="required">*</span></label>
+            <select id="login-village">
+              <option value="">-- Chọn thôn quản lý --</option>
+            </select>
+          </div>
+          <div class="form-group" style="margin-bottom: 18px;">
+            <label id="login-password-label" for="login-password">Mật khẩu quản trị</label>
+            <input type="password" id="login-password" placeholder="Nhập mật khẩu quản trị..." required />
+          </div>
+          <button type="submit" class="btn btn-primary" style="width: 100%; padding: 12px;">
+            Đăng nhập hệ thống
+          </button>
+        </form>
+      </div>
+
+      <!-- Bảng điều khiển quản lý -->
+      <div id="dashboard-panel" style="display: none;">
+        <div class="dashboard-topbar">
+          <div class="dashboard-title">
+            <h2>Danh sách quân nhân đang nghỉ phép tại địa phương</h2>
+            <p>
+              Đang đăng nhập: <strong id="current-role"></strong> &bull; Ngày đối chiếu: <strong id="current-today"></strong>
+              <span id="sync-status-badge" class="sub-badge sub-badge-muted" style="margin-left: 8px;"></span>
+            </p>
+          </div>
+          <div class="dashboard-actions">
+            <button type="button" id="gas-config-btn" class="btn btn-outline">
+              Cấu hình Google Sheets
+            </button>
+            <button type="button" id="show-qr-btn" class="btn btn-outline">
+              Mã QR Khai báo
+            </button>
+            <button type="button" id="download-qr-direct-btn" class="btn btn-outline">
+              Tải ảnh Mã QR
+            </button>
+            <button type="button" id="export-excel-btn" class="btn btn-gold">
+              Xuất báo cáo Excel
+            </button>
+            <button type="button" id="logout-btn" class="btn btn-outline">
+              Đăng xuất
+            </button>
+          </div>
+        </div>
+
+        <div class="stats-grid" id="stats-grid">
+          <div class="stat-card">
+            <div class="stat-label">Tổng số hồ sơ</div>
+            <div class="stat-value" id="stat-total">0</div>
+          </div>
+          <div class="stat-card stat-green">
+            <div class="stat-label">Đang trong thời gian phép</div>
+            <div class="stat-value" id="stat-active">0</div>
+          </div>
+          <div class="stat-card stat-yellow">
+            <div class="stat-label">Còn 1 ngày nữa hết phép</div>
+            <div class="stat-value" id="stat-warning">0</div>
+          </div>
+          <div class="stat-card stat-red">
+            <div class="stat-label">Quá hạn trả phép</div>
+            <div class="stat-value" id="stat-overdue">0</div>
+          </div>
+          <div class="stat-card stat-gray">
+            <div class="stat-label">Đã xác nhận trả phép</div>
+            <div class="stat-value" id="stat-returned">0</div>
+          </div>
+        </div>
+
+        <div class="filter-bar">
+          <div class="form-group">
+            <label for="filter-village">Lọc theo Thôn</label>
+            <select id="filter-village">
+              <option value="all">Tất cả các thôn</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="filter-status">Lọc theo Trạng thái</label>
+            <select id="filter-status">
+              <option value="all">Tất cả trạng thái</option>
+              <option value="active">Đang trong thời gian phép (Xanh)</option>
+              <option value="warning">Còn 1 ngày nữa hết phép (Vàng)</option>
+              <option value="overdue">Quá hạn trả phép (Đỏ)</option>
+              <option value="returned">Đã trả phép</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="filter-search">Tìm kiếm nhanh</label>
+            <input type="text" id="filter-search" placeholder="Họ tên, đơn vị, SĐT, số giấy phép..." />
+          </div>
+        </div>
+
+        <div class="card table-card">
+          <div class="table-responsive">
+            <table>
+              <thead>
+                <tr>
+                  <th>STT / Mã</th>
+                  <th>Chiến sĩ &amp; Liên hệ</th>
+                  <th>Đơn vị &amp; Giấy phép</th>
+                  <th>Thôn cư trú</th>
+                  <th>Thời gian nghỉ phép</th>
+                  <th>Trạng thái</th>
+                  <th>Ghi chú nhận xét chấp hành kỷ luật của thôn</th>
+                  <th>Thao tác</th>
+                </tr>
+              </thead>
+              <tbody id="declarations-tbody"></tbody>
+            </table>
+          </div>
+          <div id="empty-state" class="empty-state" style="display: none;">
+            Không có hồ sơ quân nhân nào phù hợp với bộ lọc hiện tại.
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    Ban Chỉ huy Quân sự xã Lâm Thượng &bull; Hệ thống Quản lý Quân nhân Nghỉ phép tại địa phương
+  </footer>
+
+  <!-- Modal xem ảnh Giấy nghỉ phép -->
+  <div id="image-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <h3>Ảnh chụp Giấy nghỉ phép</h3>
+      <img id="modal-permit-img" class="modal-img" src="" alt="Giấy nghỉ phép" />
+      <div>
+        <button type="button" id="close-image-modal" class="btn btn-primary">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Mã QR Khai báo -->
+  <div id="qr-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-content">
+      <h3>Mã QR Trang Khai báo</h3>
+      <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 10px;">
+        Chiến sĩ hoặc Thôn đội trưởng quét mã QR để mở trang khai báo quân nhân nghỉ phép.
+      </p>
+      <img id="qr-img" src="" alt="Mã QR Khai báo" style="width: 240px; height: 240px; margin: 8px auto; display: block; border: 2px solid var(--army-green); border-radius: 8px;" />
+      <p id="qr-url-text" style="font-size: 0.8rem; color: var(--text-muted); word-break: break-all; margin-bottom: 14px;"></p>
+      <div style="display: flex; justify-content: center; gap: 10px;">
+        <a id="download-qr-btn" class="btn btn-gold" download="QR-Khai-bao-Ban-CHQS-Lam-Thuong.png">Tải mã QR</a>
+        <button type="button" id="close-qr-modal" class="btn btn-outline">Đóng</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Sửa thông tin quân nhân (Ban CHQS xã) -->
+  <div id="edit-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-content" style="max-width: 640px; text-align: left;">
+      <h3>Sửa thông tin quân nhân</h3>
+      <div id="edit-error" class="alert-error" role="alert"></div>
+      <form id="edit-form">
+        <input type="hidden" id="edit-id" />
+        <div class="form-grid">
+          <div class="form-group">
+            <label for="edit-fullName">Họ và tên chiến sĩ</label>
+            <input type="text" id="edit-fullName" required />
+          </div>
+          <div class="form-group">
+            <label for="edit-rankPosition">Cấp bậc, chức vụ</label>
+            <input type="text" id="edit-rankPosition" required />
+          </div>
+          <div class="form-group full-width">
+            <label for="edit-unit">Đơn vị công tác</label>
+            <input type="text" id="edit-unit" required />
+          </div>
+          <div class="form-group">
+            <label for="edit-village">Thôn cư trú</label>
+            <select id="edit-village" required></select>
+          </div>
+          <div class="form-group">
+            <label for="edit-phone">Số điện thoại</label>
+            <input type="tel" id="edit-phone" required />
+          </div>
+          <div class="form-group">
+            <label for="edit-leaveType">Hình thức nghỉ</label>
+            <select id="edit-leaveType" required>
+              <option value="Nghỉ phép năm">Nghỉ phép năm</option>
+              <option value="Nghỉ tranh thủ">Nghỉ tranh thủ</option>
+              <option value="Nghỉ phép đặc biệt">Nghỉ phép đặc biệt</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label for="edit-permitNumber">Số giấy nghỉ phép</label>
+            <input type="text" id="edit-permitNumber" required />
+          </div>
+          <div class="form-group">
+            <label for="edit-startDate">Ngày bắt đầu (dd/mm/yyyy)</label>
+            <input type="text" id="edit-startDate" maxlength="10" placeholder="dd/mm/yyyy" required />
+          </div>
+          <div class="form-group">
+            <label for="edit-returnDate">Ngày phải trả phép (dd/mm/yyyy)</label>
+            <input type="text" id="edit-returnDate" maxlength="10" placeholder="dd/mm/yyyy" required />
+          </div>
+        </div>
+        <div style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px;">
+          <button type="button" id="close-edit-modal" class="btn btn-outline">Hủy</button>
+          <button type="submit" class="btn btn-primary">Lưu thay đổi</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Cấu hình Google Sheets / Apps Script Web App URL -->
+  <div id="gas-modal" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-content" style="max-width: 660px; text-align: left;">
+      <h3>Cấu hình đồng bộ Google Sheets &amp; Google Drive</h3>
+      <p style="font-size: 0.88rem; color: var(--text-muted); margin-bottom: 12px;">
+        Dán đường link <strong>Google Apps Script Web App URL</strong> để lưu trữ dữ liệu vĩnh viễn trên Google Sheets và tự động lưu ảnh giấy phép vào Google Drive.
+      </p>
+      <div id="gas-error" class="alert-error" role="alert"></div>
+      <div id="gas-success" style="display:none; background:#DCFCE7; color:#166534; border:1px solid #86EFAC; padding:10px 12px; border-radius:8px; font-size:0.88rem; margin-bottom:12px;"></div>
+
+      <form id="gas-config-form">
+        <div class="form-group" style="margin-bottom: 14px;">
+          <label for="gas-url-input">Google Apps Script Web App URL</label>
+          <input type="text" id="gas-url-input" placeholder="https://script.google.com/macros/s/.../exec" />
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center;">
+          <button type="button" id="toggle-gas-code-btn" class="btn btn-outline btn-sm">
+            Xem / Sao chép mã Code.gs
+          </button>
+          <div style="display: flex; gap: 8px;">
+            <button type="button" id="disconnect-gas-btn" class="btn btn-danger btn-sm">Ngắt kết nối</button>
+            <button type="submit" id="save-gas-btn" class="btn btn-primary">Lưu &amp; Kết nối</button>
+            <button type="button" id="close-gas-modal" class="btn btn-outline">Đóng</button>
+          </div>
+        </div>
+      </form>
+
+      <div id="gas-code-panel" style="display: none; margin-top: 16px;">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+          <strong style="font-size: 0.85rem; color: var(--army-green);">Mã Google Apps Script (Code.gs)</strong>
+          <button type="button" id="copy-gas-code-btn" class="btn btn-gold btn-sm">Sao chép mã</button>
+        </div>
+        <textarea id="gas-code-text" readonly style="width: 100%; height: 220px; font-family: Consolas, monospace; font-size: 0.78rem; background: #F8FAFC;"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>
