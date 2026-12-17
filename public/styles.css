@@ -997,12 +997,36 @@ tbody tr:hover {
   margin-bottom: 10px;
 }
 
+.modal-image-content {
+  max-width: 720px;
+}
+
 .modal-img {
   max-width: 100%;
-  max-height: 65vh;
+  max-height: 68vh;
   border-radius: 8px;
   border: 1px solid var(--border-color);
   margin: 12px 0;
+  object-fit: contain;
+}
+
+.modal-img-fallback {
+  background: #FFFBEB;
+  color: #854D0E;
+  border: 1px solid #FDE047;
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-size: 0.88rem;
+  margin: 12px 0;
+  line-height: 1.5;
+}
+
+.modal-actions-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 6px;
 }
 
 /* Footer */

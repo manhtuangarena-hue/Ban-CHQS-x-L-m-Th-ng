@@ -126,6 +126,8 @@
   // Modals
   const imageModal = document.getElementById('image-modal');
   const modalPermitImg = document.getElementById('modal-permit-img');
+  const modalImgFallback = document.getElementById('modal-img-fallback');
+  const openDriveImgBtn = document.getElementById('open-drive-img-btn');
   const closeImageModal = document.getElementById('close-image-modal');
   const qrModal = document.getElementById('qr-modal');
   const qrImg = document.getElementById('qr-img');
@@ -1086,6 +1088,65 @@
     });
   }
 
+  function extractGoogleDriveFileId(url) {
+    const str = String(url || '').trim();
+    if (!str) return null;
+    const patterns = [
+      /[?&]id=([a-zA-Z0-9_-]{10,})/,
+      /\/file\/d\/([a-zA-Z0-9_-]{10,})/,
+      /googleusercontent\.com\/d\/([a-zA-Z0-9_-]{10,})/,
+    ];
+    for (const re of patterns) {
+      const m = str.match(re);
+      if (m && m[1]) return m[1];
+    }
+    return null;
+  }
+
+  function openPermitImageModal(rawUrl) {
+    if (!rawUrl) return;
+    const fileId = extractGoogleDriveFileId(rawUrl);
+
+    if (modalImgFallback) modalImgFallback.style.display = 'none';
+    modalPermitImg.style.display = 'inline-block';
+    modalPermitImg.onerror = null;
+
+    if (fileId) {
+      const thumbUrl = `https://drive.google.com/thumbnail?id=${encodeURIComponent(fileId)}&sz=w1200`;
+      const lh3Url = `https://lh3.googleusercontent.com/d/${encodeURIComponent(fileId)}`;
+      const driveViewUrl = `https://drive.google.com/file/d/${encodeURIComponent(fileId)}/view`;
+
+      if (openDriveImgBtn) {
+        openDriveImgBtn.href = driveViewUrl;
+        openDriveImgBtn.style.display = 'inline-flex';
+      }
+
+      let triedFallback = false;
+      modalPermitImg.onerror = () => {
+        if (!triedFallback) {
+          triedFallback = true;
+          modalPermitImg.src = lh3Url;
+        } else {
+          modalPermitImg.style.display = 'none';
+          if (modalImgFallback) modalImgFallback.style.display = 'block';
+        }
+      };
+      modalPermitImg.src = thumbUrl;
+    } else {
+      if (openDriveImgBtn) {
+        openDriveImgBtn.style.display = 'none';
+        openDriveImgBtn.href = '#';
+      }
+      modalPermitImg.onerror = () => {
+        modalPermitImg.style.display = 'none';
+        if (modalImgFallback) modalImgFallback.style.display = 'block';
+      };
+      modalPermitImg.src = rawUrl;
+    }
+
+    imageModal.classList.add('visible');
+  }
+
   if (unitNoticesTbody) {
     unitNoticesTbody.addEventListener('change', async (e) => {
       const cb = e.target.closest('.unit-confirm-checkbox');
@@ -1133,8 +1194,7 @@
 
       const photoBtn = e.target.closest('.view-photo-btn');
       if (photoBtn) {
-        modalPermitImg.src = photoBtn.dataset.url;
-        imageModal.classList.add('visible');
+        openPermitImageModal(photoBtn.dataset.url);
       }
     });
   }
@@ -1417,8 +1477,7 @@
 
     const photoBtn = e.target.closest('.view-photo-btn');
     if (photoBtn) {
-      modalPermitImg.src = photoBtn.dataset.url;
-      imageModal.classList.add('visible');
+      openPermitImageModal(photoBtn.dataset.url);
     }
   });
 

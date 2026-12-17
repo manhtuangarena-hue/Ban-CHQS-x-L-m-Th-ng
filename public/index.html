@@ -561,10 +561,16 @@
 
   <!-- Modal xem ảnh Giấy nghỉ phép -->
   <div id="image-modal" class="modal-backdrop" role="dialog" aria-modal="true">
-    <div class="modal-content">
-      <h3>Ảnh chụp Giấy nghỉ phép</h3>
-      <img id="modal-permit-img" class="modal-img" src="" alt="Giấy nghỉ phép" />
-      <div>
+    <div class="modal-content modal-image-content">
+      <h3>Ảnh chụp Giấy nghỉ phép / Công văn</h3>
+      <div id="modal-img-fallback" class="modal-img-fallback" style="display: none;">
+        Trình duyệt không thể nhúng trực tiếp ảnh từ Google Drive. Vui lòng nhấn nút <strong>Mở ảnh gốc trên Drive</strong> bên dưới để xem ảnh đầy đủ.
+      </div>
+      <img id="modal-permit-img" class="modal-img" src="" alt="Giấy nghỉ phép" referrerpolicy="no-referrer" />
+      <div class="modal-actions-row">
+        <a id="open-drive-img-btn" class="btn btn-gold" href="#" target="_blank" rel="noopener noreferrer" style="display: none;">
+          Mở ảnh gốc trên Drive
+        </a>
         <button type="button" id="close-image-modal" class="btn btn-primary">Đóng</button>
       </div>
     </div>
