@@ -1751,4 +1751,13 @@
   loadConfig().then(() => {
     syncTabFromHash();
   });
+
+  // Register PWA Service Worker
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => {
+      navigator.serviceWorker.register('/sw.js').catch((err) => {
+        console.warn('Không thể đăng ký Service Worker:', err);
+      });
+    });
+  }
 })();
