@@ -15,6 +15,7 @@
  */
 
 const SHEET_NAME = 'QuanNhanNghiPhep';
+const UNIT_NOTICE_SHEET_NAME = 'DonViThongBao';
 const DRIVE_FOLDER_NAME = 'Anh_Giay_Nghi_Phep_Ban_CHQS_Lam_Thuong';
 
 const HEADERS = [
@@ -37,21 +38,62 @@ const HEADERS = [
   'returnedAt',
   'confirmedBy',
   'disciplineNote',
+  'createdAt',
+  'senderNote'
+];
+
+const UNIT_NOTICE_HEADERS = [
+  'id',
+  'unit',
+  'notifierName',
+  'notifierPhone',
+  'fullName',
+  'rankPosition',
+  'village',
+  'leaveType',
+  'startDate',
+  'returnDate',
+  'permitNumber',
+  'permitImageUrl',
+  'note',
+  'receivedConfirmed',
+  'receivedConfirmedAt',
+  'receivedConfirmedBy',
   'createdAt'
 ];
 
-function getOrCreateSheet() {
+function getOrCreateSheetByName(sheetName, headers) {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  let sheet = ss.getSheetByName(SHEET_NAME);
+  let sheet = ss.getSheetByName(sheetName);
   if (!sheet) {
-    sheet = ss.insertSheet(SHEET_NAME);
+    sheet = ss.insertSheet(sheetName);
   }
   if (sheet.getLastRow() === 0) {
-    sheet.appendRow(HEADERS);
-    sheet.getRange(1, 1, 1, HEADERS.length).setFontWeight('bold').setBackground('#1B4D3E').setFontColor('#FFFFFF');
+    sheet.appendRow(headers);
+    sheet.getRange(1, 1, 1, headers.length).setFontWeight('bold').setBackground('#1B4D3E').setFontColor('#FFFFFF');
     sheet.setFrozenRows(1);
+  } else if (sheet.getLastColumn() < headers.length) {
+    // Tự động bổ sung các cột tiêu đề mới (ví dụ: senderNote) nếu sheet cũ chưa có
+    const currentLastCol = sheet.getLastColumn();
+    const missingHeaders = headers.slice(currentLastCol);
+    if (missingHeaders.length > 0) {
+      sheet
+        .getRange(1, currentLastCol + 1, 1, missingHeaders.length)
+        .setValues([missingHeaders])
+        .setFontWeight('bold')
+        .setBackground('#1B4D3E')
+        .setFontColor('#FFFFFF');
+    }
   }
   return sheet;
+}
+
+function getOrCreateSheet() {
+  return getOrCreateSheetByName(SHEET_NAME, HEADERS);
+}
+
+function getOrCreateUnitNoticeSheet() {
+  return getOrCreateSheetByName(UNIT_NOTICE_SHEET_NAME, UNIT_NOTICE_HEADERS);
 }
 
 function getOrCreateDriveFolder() {
@@ -116,6 +158,24 @@ function rowToObject(row) {
   return obj;
 }
 
+function unitNoticeRowToObject(row) {
+  const obj = {};
+  for (let i = 0; i < UNIT_NOTICE_HEADERS.length; i++) {
+    const key = UNIT_NOTICE_HEADERS[i];
+    const val = row[i];
+    if (key === 'receivedConfirmed') {
+      obj[key] = toBoolean(val);
+    } else if (key === 'startDate' || key === 'returnDate') {
+      obj[key] = formatCellString(val).replace(/^'/, '');
+    } else if (key === 'notifierPhone') {
+      obj[key] = (val === null || val === undefined ? '' : String(val)).replace(/^'/, '');
+    } else {
+      obj[key] = val === null || val === undefined ? '' : String(val);
+    }
+  }
+  return obj;
+}
+
 function findRowIndexById(sheet, id) {
   const lastRow = sheet.getLastRow();
   if (lastRow < 2) return -1;
@@ -130,17 +190,33 @@ function findRowIndexById(sheet, id) {
 
 function doGet(e) {
   try {
+    const reqType = (e && e.parameter && e.parameter.type) ? String(e.parameter.type) : 'declaration';
+
+    if (reqType === 'unit_notice') {
+      const sheet = getOrCreateUnitNoticeSheet();
+      const lastRow = sheet.getLastRow();
+      if (lastRow < 2) {
+        return jsonResponse({ ok: true, type: 'unit_notice', items: [] });
+      }
+      const values = sheet.getRange(2, 1, lastRow - 1, UNIT_NOTICE_HEADERS.length).getValues();
+      const items = values
+        .filter(function (row) { return String(row[0] || '').trim() !== ''; })
+        .map(unitNoticeRowToObject);
+
+      return jsonResponse({ ok: true, type: 'unit_notice', items: items });
+    }
+
     const sheet = getOrCreateSheet();
     const lastRow = sheet.getLastRow();
     if (lastRow < 2) {
-      return jsonResponse({ ok: true, items: [] });
+      return jsonResponse({ ok: true, type: 'declaration', items: [] });
     }
     const values = sheet.getRange(2, 1, lastRow - 1, HEADERS.length).getValues();
     const items = values
       .filter(function (row) { return String(row[0] || '').trim() !== ''; })
       .map(rowToObject);
 
-    return jsonResponse({ ok: true, items: items });
+    return jsonResponse({ ok: true, type: 'declaration', items: items });
   } catch (err) {
     return jsonResponse({ ok: false, error: err.message });
   }
@@ -153,6 +229,66 @@ function doPost(e) {
   try {
     const body = JSON.parse(e.postData.contents || '{}');
     const action = body.action || 'create';
+
+    // ==================== ĐƠN VỊ THÔNG BÁO PHÉP (SHEET: DonViThongBao) ====================
+    if (action === 'createUnitNotice' || action === 'deleteUnitNotice' || action === 'confirmUnitNotice') {
+      const uSheet = getOrCreateUnitNoticeSheet();
+
+      if (action === 'createUnitNotice') {
+        const rec = body.record || body;
+        let imageUrl = rec.permitImageUrl || '';
+        if (rec.permitImageBase64) {
+          imageUrl = saveImageToDrive(rec.permitImageBase64, rec.id);
+        }
+
+        const rowData = [
+          rec.id,
+          rec.unit || '',
+          rec.notifierName || '',
+          "'" + String(rec.notifierPhone || ''),
+          rec.fullName || '',
+          rec.rankPosition || '',
+          rec.village || '',
+          rec.leaveType || 'Nghỉ phép',
+          rec.startDate ? "'" + String(rec.startDate) : '',
+          rec.returnDate ? "'" + String(rec.returnDate) : '',
+          rec.permitNumber || '',
+          imageUrl,
+          rec.note || '',
+          Boolean(rec.receivedConfirmed),
+          rec.receivedConfirmedAt || '',
+          rec.receivedConfirmedBy || '',
+          rec.createdAt || new Date().toISOString()
+        ];
+
+        uSheet.appendRow(rowData);
+        return jsonResponse({ ok: true, type: 'unit_notice', item: unitNoticeRowToObject(rowData) });
+      }
+
+      const uRowIdx = findRowIndexById(uSheet, body.id);
+      if (uRowIdx === -1) {
+        return jsonResponse({ ok: false, error: 'Không tìm thấy thông báo đơn vị trên Google Sheets: ' + body.id });
+      }
+
+      if (action === 'deleteUnitNotice') {
+        uSheet.deleteRow(uRowIdx);
+        return jsonResponse({ ok: true, type: 'unit_notice', id: body.id });
+      }
+
+      if (action === 'confirmUnitNotice') {
+        const currentRow = uSheet.getRange(uRowIdx, 1, 1, UNIT_NOTICE_HEADERS.length).getValues()[0];
+        const current = unitNoticeRowToObject(currentRow);
+        const confirmed = Boolean(body.receivedConfirmed);
+        const confirmedAt = confirmed ? (body.receivedConfirmedAt || new Date().toISOString()) : '';
+        const confirmedBy = confirmed ? (body.receivedConfirmedBy || '') : '';
+        uSheet.getRange(uRowIdx, 14, 1, 3).setValues([[confirmed, confirmedAt, confirmedBy]]);
+        current.receivedConfirmed = confirmed;
+        current.receivedConfirmedAt = confirmedAt;
+        current.receivedConfirmedBy = confirmedBy;
+        return jsonResponse({ ok: true, type: 'unit_notice', item: current });
+      }
+    }
+
     const sheet = getOrCreateSheet();
 
     if (action === 'create') {
@@ -182,7 +318,8 @@ function doPost(e) {
         rec.returnedAt || '',
         rec.confirmedBy || '',
         rec.disciplineNote || '',
-        rec.createdAt || new Date().toISOString()
+        rec.createdAt || new Date().toISOString(),
+        rec.senderNote || ''
       ];
 
       sheet.appendRow(rowData);
@@ -228,10 +365,15 @@ function doPost(e) {
         current.returnedAt,
         current.confirmedBy,
         updates.disciplineNote !== undefined ? updates.disciplineNote : current.disciplineNote,
-        current.createdAt
+        current.createdAt,
+        updates.senderNote !== undefined ? updates.senderNote : current.senderNote
       ];
       sheet.getRange(rowIdx, 1, 1, HEADERS.length).setValues([nextValues]);
-      return jsonResponse({ ok: true, item: rowToObject(nextValues) });
+      const updatedObj = rowToObject(nextValues);
+      updatedObj.phone = String(updates.phone !== undefined ? updates.phone : current.phone);
+      updatedObj.startDate = String(updates.startDate !== undefined ? updates.startDate : current.startDate);
+      updatedObj.returnDate = String(updates.returnDate !== undefined ? updates.returnDate : current.returnDate);
+      return jsonResponse({ ok: true, item: updatedObj });
     }
 
     if (action === 'confirmReturn') {

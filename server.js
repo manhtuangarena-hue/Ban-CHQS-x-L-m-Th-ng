@@ -88,6 +88,7 @@ function verifyToken(token) {
 
 const DATA_DIR = path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'declarations.json');
+const UNIT_NOTICES_FILE = path.join(DATA_DIR, 'unit-notices.json');
 const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
 const GAS_SCRIPT_FILE = path.join(__dirname, 'google-apps-script', 'Code.gs');
 const UPLOADS_DIR = path.join(__dirname, 'uploads');
@@ -170,6 +171,50 @@ async function gasPost(payload) {
   return data;
 }
 
+async function gasGetUnitNotices() {
+  const url = getGasUrl();
+  if (!url) return { supported: false, items: null };
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/i.test(url)) {
+    return { supported: false, items: null };
+  }
+  const sep = url.includes('?') ? '&' : '?';
+  const res = await fetch(`${url}${sep}type=unit_notice`, { method: 'GET', redirect: 'follow' });
+  const data = await safeParseFetchJson(res, 'Lỗi đọc sheet DonViThongBao từ Google Sheets');
+  if (!data || !data.ok || data.type !== 'unit_notice') {
+    return { supported: false, items: null };
+  }
+  return { supported: true, items: (data.items || []).map(normalizeUnitNotice) };
+}
+
+async function gasPostUnitNotice(payload) {
+  const url = getGasUrl();
+  if (!url) return { supported: false, data: null };
+  if (!/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec$/i.test(url)) {
+    return { supported: false, data: null };
+  }
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify(payload),
+    redirect: 'follow',
+  });
+  const data = await safeParseFetchJson(res, 'Lỗi đồng bộ DonViThongBao lên Google Sheets');
+  if (!data || !data.ok) {
+    const errMsg = String((data && data.error) || '');
+    if (
+      errMsg.includes('Action không hợp lệ') ||
+      errMsg.includes('Không tìm thấy hồ sơ trên Google Sheets')
+    ) {
+      return { supported: false, data: null };
+    }
+    throw new Error(errMsg || 'Lỗi đồng bộ DonViThongBao lên Google Sheets.');
+  }
+  if (data.type !== 'unit_notice') {
+    return { supported: false, data: null };
+  }
+  return { supported: true, data };
+}
+
 function ensureDirs() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
@@ -238,7 +283,79 @@ function normalizeRecord(item) {
     villageReportedReturnAt: item.villageReportedReturnAt || null,
     returned: Boolean(item.returned),
     disciplineNote: item.disciplineNote || '',
+    senderNote: item.senderNote || '',
   };
+}
+
+function normalizeUnitNotice(item) {
+  return {
+    id: item.id || '',
+    unit: item.unit || '',
+    notifierName: item.notifierName || '',
+    notifierPhone: String(item.notifierPhone || '').replace(/^'/, ''),
+    fullName: item.fullName || '',
+    rankPosition: item.rankPosition || '',
+    village: item.village || '',
+    leaveType: item.leaveType || 'Nghỉ phép',
+    startDate: String(item.startDate || '').replace(/^'/, ''),
+    returnDate: String(item.returnDate || '').replace(/^'/, ''),
+    permitNumber: item.permitNumber || '',
+    permitImageUrl: item.permitImageUrl || null,
+    note: item.note || '',
+    receivedConfirmed: Boolean(item.receivedConfirmed),
+    receivedConfirmedAt: item.receivedConfirmedAt || null,
+    receivedConfirmedBy: item.receivedConfirmedBy || '',
+    createdAt: item.createdAt || new Date().toISOString(),
+  };
+}
+
+function readUnitNotices() {
+  ensureDirs();
+  if (!fs.existsSync(UNIT_NOTICES_FILE)) {
+    return [];
+  }
+  try {
+    const raw = fs.readFileSync(UNIT_NOTICES_FILE, 'utf8');
+    return JSON.parse(raw).map(normalizeUnitNotice);
+  } catch (err) {
+    console.error('Failed to read unit-notices.json:', err);
+    return [];
+  }
+}
+
+function writeUnitNotices(items) {
+  ensureDirs();
+  fs.writeFileSync(UNIT_NOTICES_FILE, JSON.stringify(items, null, 2), 'utf8');
+}
+
+function normalizeCompareText(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function findMatchingDeclaration(notice, declarations) {
+  const nName = normalizeCompareText(notice.fullName);
+  const nPermit = normalizeCompareText(notice.permitNumber);
+  const nVillage = normalizeCompareText(notice.village);
+  if (!nName) return null;
+
+  return (
+    declarations.find((decl) => {
+      const dName = normalizeCompareText(decl.fullName);
+      if (dName !== nName) return false;
+      if (nPermit && normalizeCompareText(decl.permitNumber) === nPermit) return true;
+      if (nVillage && normalizeCompareText(decl.village) === nVillage) return true;
+      if (notice.startDate && decl.startDate === notice.startDate) return true;
+      if (!nPermit && !nVillage && !notice.startDate) return true;
+      return false;
+    }) || null
+  );
 }
 
 function seedInitialData() {
@@ -557,6 +674,7 @@ app.post('/api/declarations', async (req, res) => {
       returnDate,
       permitNumber,
       permitImage,
+      senderNote,
     } = req.body || {};
 
     const requiredFields = [
@@ -607,10 +725,14 @@ app.post('/api/declarations', async (req, res) => {
         confirmedBy: '',
         disciplineNote: '',
         createdAt: new Date().toISOString(),
+        senderNote: String(senderNote || '').trim(),
       };
 
       const gasRes = await gasPost({ action: 'create', record: recordForGas });
       const saved = normalizeRecord(gasRes.item || recordForGas);
+      if (!saved.senderNote && recordForGas.senderNote) {
+        saved.senderNote = recordForGas.senderNote;
+      }
       return res.status(201).json({
         ...saved,
         ...computeStatus(saved),
@@ -646,6 +768,7 @@ app.post('/api/declarations', async (req, res) => {
       returnedAt: null,
       confirmedBy: null,
       disciplineNote: '',
+      senderNote: String(senderNote || '').trim(),
       createdAt: new Date().toISOString(),
     };
 
@@ -701,7 +824,8 @@ app.get('/api/declarations', requireAuth, async (req, res) => {
           i.unit.toLowerCase().includes(term) ||
           i.phone.toLowerCase().includes(term) ||
           i.permitNumber.toLowerCase().includes(term) ||
-          i.village.toLowerCase().includes(term)
+          i.village.toLowerCase().includes(term) ||
+          (i.senderNote || '').toLowerCase().includes(term)
       );
     }
 
@@ -740,6 +864,7 @@ app.put('/api/declarations/:id', requireAuth, requireAdmin, async (req, res) => 
       returnDate,
       permitNumber,
       disciplineNote,
+      senderNote,
     } = req.body || {};
 
     if (!fullName || !rankPosition || !unit || !village || !phone || !leaveType || !startDate || !returnDate || !permitNumber) {
@@ -762,6 +887,9 @@ app.put('/api/declarations/:id', requireAuth, requireAdmin, async (req, res) => 
     };
     if (disciplineNote !== undefined) {
       updatedFields.disciplineNote = String(disciplineNote).trim();
+    }
+    if (senderNote !== undefined) {
+      updatedFields.senderNote = String(senderNote).trim();
     }
 
     if (getGasUrl()) {
@@ -1006,6 +1134,7 @@ app.get('/api/export-excel', requireAuth, requireAdmin, async (req, res) => {
     'Đã đóng dấu xác nhận trả phép': item.returned ? 'Đã đóng dấu' : 'Chưa đóng dấu',
     'Thời gian đóng dấu': item.returnedAt ? new Date(item.returnedAt).toLocaleString('vi-VN') : '',
     'Người xác nhận': item.confirmedBy || '',
+    'Ghi chú / Nội dung gửi Ban CHQS xã': item.senderNote || '',
     'Nhận xét chấp hành kỷ luật của thôn': item.disciplineNote || '',
     'Thời gian khai báo': new Date(item.createdAt).toLocaleString('vi-VN'),
   }));
@@ -1030,6 +1159,7 @@ app.get('/api/export-excel', requireAuth, requireAdmin, async (req, res) => {
     { wch: 20 },
     { wch: 20 },
     { wch: 22 },
+    { wch: 36 },
     { wch: 38 },
     { wch: 20 },
   ];
@@ -1042,6 +1172,316 @@ app.get('/api/export-excel', requireAuth, requireAdmin, async (req, res) => {
     res.send(buf);
   } catch (err) {
     res.status(500).json({ error: err.message || 'Lỗi xuất file Excel.' });
+  }
+});
+
+// ==================== ĐƠN VỊ THÔNG BÁO PHÉP ====================
+// Public: Unit submits advance leave/pass notice
+app.post('/api/unit-notices', async (req, res) => {
+  try {
+    const {
+      unit,
+      notifierName,
+      notifierPhone,
+      fullName,
+      rankPosition,
+      village,
+      leaveType,
+      startDate,
+      returnDate,
+      permitNumber,
+      permitImage,
+      note,
+    } = req.body || {};
+
+    const requiredFields = [
+      ['unit', 'Đơn vị giải quyết phép/tranh thủ'],
+      ['notifierName', 'Cán bộ/Người thông báo'],
+      ['notifierPhone', 'Số điện thoại liên hệ của đơn vị'],
+      ['fullName', 'Họ tên quân nhân'],
+    ];
+
+    for (const [key, label] of requiredFields) {
+      if (!req.body || !String(req.body[key] || '').trim()) {
+        return res.status(400).json({ error: `Vui lòng nhập đầy đủ: ${label}.` });
+      }
+    }
+
+    if (startDate && returnDate && parseYMD(returnDate) < parseYMD(startDate)) {
+      return res.status(400).json({ error: 'Đến ngày không được nhỏ hơn Từ ngày.' });
+    }
+
+    const year = new Date().getFullYear();
+    const id = `DV-${year}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+    const createdAt = new Date().toISOString();
+
+    const baseRecord = {
+      id,
+      unit: String(unit).trim(),
+      notifierName: String(notifierName).trim(),
+      notifierPhone: String(notifierPhone).trim(),
+      fullName: String(fullName).trim(),
+      rankPosition: String(rankPosition || '').trim(),
+      village: String(village || '').trim(),
+      leaveType: String(leaveType || 'Nghỉ phép').trim(),
+      startDate: String(startDate || '').trim(),
+      returnDate: String(returnDate || '').trim(),
+      permitNumber: String(permitNumber || '').trim(),
+      note: String(note || '').trim(),
+      receivedConfirmed: false,
+      receivedConfirmedAt: '',
+      receivedConfirmedBy: '',
+      createdAt,
+    };
+
+    if (getGasUrl()) {
+      const gasAttempt = await gasPostUnitNotice({
+        action: 'createUnitNotice',
+        record: {
+          ...baseRecord,
+          permitImageBase64: permitImage || '',
+        },
+      });
+      if (gasAttempt.supported) {
+        const saved = normalizeUnitNotice(gasAttempt.data.item || baseRecord);
+        return res.status(201).json({ ...saved, storageMode: 'google_sheets' });
+      }
+    }
+
+    let permitImageUrl = null;
+    if (permitImage) {
+      permitImageUrl = saveBase64Image(permitImage, id);
+    }
+
+    const localRecord = normalizeUnitNotice({
+      ...baseRecord,
+      permitImageUrl,
+    });
+
+    const items = readUnitNotices();
+    items.unshift(localRecord);
+    writeUnitNotices(items);
+
+    res.status(201).json({
+      ...localRecord,
+      storageMode: getGasUrl() ? 'local_fallback' : 'local',
+    });
+  } catch (err) {
+    res.status(400).json({ error: err.message || 'Lỗi khi gửi thông báo từ đơn vị.' });
+  }
+});
+
+// Protected: List unit notices (scoped for village_leader, full for admin)
+app.get('/api/unit-notices', requireAuth, async (req, res) => {
+  try {
+    const { village, leaveType, q } = req.query;
+    const gasUrl = getGasUrl();
+
+    let rawItems = [];
+    let storageMode = 'local';
+
+    if (gasUrl) {
+      const gasResult = await gasGetUnitNotices();
+      if (gasResult.supported) {
+        rawItems = gasResult.items;
+        storageMode = 'google_sheets';
+      } else {
+        rawItems = readUnitNotices();
+        storageMode = 'local_fallback';
+      }
+    } else {
+      rawItems = readUnitNotices();
+      storageMode = 'local';
+    }
+
+    let declarations = [];
+    try {
+      declarations = gasUrl ? await gasGet() : readDeclarations();
+    } catch (_) {
+      declarations = [];
+    }
+
+    let scoped = rawItems.map((item) => {
+      const matched = findMatchingDeclaration(item, declarations);
+      return {
+        ...item,
+        matchedDeclaration: Boolean(matched),
+        matchedDeclarationId: matched ? matched.id : null,
+      };
+    });
+
+    if (req.userRole === 'village_leader') {
+      scoped = scoped.filter((i) => i.village === req.userVillage);
+    }
+
+    const summary = {
+      total: scoped.length,
+      confirmed: scoped.filter((i) => i.receivedConfirmed).length,
+      pending: scoped.filter((i) => !i.receivedConfirmed).length,
+      matched: scoped.filter((i) => i.matchedDeclaration).length,
+    };
+
+    let filtered = scoped;
+    if (req.userRole === 'admin' && village && village !== 'all') {
+      filtered = filtered.filter((i) => i.village === village);
+    }
+    if (leaveType && leaveType !== 'all') {
+      filtered = filtered.filter((i) => i.leaveType === leaveType);
+    }
+    if (q && q.trim()) {
+      const term = q.trim().toLowerCase();
+      filtered = filtered.filter(
+        (i) =>
+          i.unit.toLowerCase().includes(term) ||
+          i.notifierName.toLowerCase().includes(term) ||
+          i.notifierPhone.toLowerCase().includes(term) ||
+          i.fullName.toLowerCase().includes(term) ||
+          i.permitNumber.toLowerCase().includes(term) ||
+          i.village.toLowerCase().includes(term) ||
+          (i.note || '').toLowerCase().includes(term)
+      );
+    }
+
+    filtered.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    res.json({
+      items: filtered,
+      summary,
+      storageMode,
+      gasConnected: Boolean(gasUrl),
+    });
+  } catch (err) {
+    res.status(502).json({ error: err.message || 'Lỗi tải danh sách Đơn vị thông báo phép.' });
+  }
+});
+
+// Admin only: Toggle Ban CHQS xã received/verified confirmation on a unit notice
+app.patch('/api/unit-notices/:id/confirm', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const nextConfirmed = req.body && typeof req.body.receivedConfirmed === 'boolean' ? req.body.receivedConfirmed : true;
+    const confirmedAt = nextConfirmed ? new Date().toISOString() : '';
+    const confirmedBy = nextConfirmed ? req.userRoleLabel : '';
+
+    if (getGasUrl()) {
+      const gasAttempt = await gasPostUnitNotice({
+        action: 'confirmUnitNotice',
+        id: req.params.id,
+        receivedConfirmed: nextConfirmed,
+        receivedConfirmedAt: confirmedAt,
+        receivedConfirmedBy: confirmedBy,
+      });
+      if (gasAttempt.supported) {
+        return res.json(normalizeUnitNotice(gasAttempt.data.item));
+      }
+    }
+
+    const items = readUnitNotices();
+    const idx = items.findIndex((i) => i.id === req.params.id);
+    if (idx === -1) {
+      return res.status(404).json({ error: 'Không tìm thấy thông báo đơn vị.' });
+    }
+    items[idx].receivedConfirmed = nextConfirmed;
+    items[idx].receivedConfirmedAt = confirmedAt || null;
+    items[idx].receivedConfirmedBy = confirmedBy;
+    writeUnitNotices(items);
+    res.json(items[idx]);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Admin only: Delete a unit notice
+app.delete('/api/unit-notices/:id', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    if (getGasUrl()) {
+      const gasAttempt = await gasPostUnitNotice({
+        action: 'deleteUnitNotice',
+        id: req.params.id,
+      });
+      if (gasAttempt.supported) {
+        return res.json({ ok: true });
+      }
+    }
+
+    const items = readUnitNotices();
+    const idx = items.findIndex((i) => i.id === req.params.id);
+    if (idx === -1) {
+      return res.status(404).json({ error: 'Không tìm thấy thông báo đơn vị.' });
+    }
+    items.splice(idx, 1);
+    writeUnitNotices(items);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// Admin only: Export Unit Notices Excel (.xlsx)
+app.get('/api/unit-notices/export-excel', requireAuth, requireAdmin, async (req, res) => {
+  try {
+    const { village, leaveType } = req.query;
+    const gasUrl = getGasUrl();
+    let items = [];
+    if (gasUrl) {
+      const gasResult = await gasGetUnitNotices();
+      items = gasResult.supported ? gasResult.items : readUnitNotices();
+    } else {
+      items = readUnitNotices();
+    }
+
+    if (village && village !== 'all') {
+      items = items.filter((i) => i.village === village);
+    }
+    if (leaveType && leaveType !== 'all') {
+      items = items.filter((i) => i.leaveType === leaveType);
+    }
+
+    const rows = items.map((item, idx) => ({
+      'STT': idx + 1,
+      'Mã thông báo': item.id,
+      'Đơn vị giải quyết phép/tranh thủ': item.unit,
+      'Cán bộ/Người thông báo': item.notifierName,
+      'SĐT liên hệ của đơn vị': item.notifierPhone,
+      'Họ tên quân nhân': item.fullName,
+      'Cấp bậc/Chức vụ': item.rankPosition || '',
+      'Thôn/Bản về nghỉ': item.village || '',
+      'Loại': item.leaveType,
+      'Từ ngày': item.startDate || '',
+      'Đến ngày': item.returnDate || '',
+      'Số giấy phép/Quyết định': item.permitNumber || '',
+      'Trạng thái tiếp nhận': item.receivedConfirmed ? 'Đã tiếp nhận' : 'Mới nhận',
+      'Ghi chú / Nội dung gửi Ban CHQS xã': item.note || '',
+      'Thời gian thông báo': new Date(item.createdAt).toLocaleString('vi-VN'),
+    }));
+
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = [
+      { wch: 5 },
+      { wch: 16 },
+      { wch: 30 },
+      { wch: 24 },
+      { wch: 16 },
+      { wch: 22 },
+      { wch: 22 },
+      { wch: 22 },
+      { wch: 14 },
+      { wch: 14 },
+      { wch: 14 },
+      { wch: 20 },
+      { wch: 18 },
+      { wch: 28 },
+      { wch: 20 },
+    ];
+    XLSX.utils.book_append_sheet(wb, ws, 'DonViThongBao');
+    const buf = XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
+
+    const fileDate = getLocalDateString(0);
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="Don-vi-thong-bao-phep-Lam-Thuong-${fileDate}.xlsx"`);
+    res.send(buf);
+  } catch (err) {
+    res.status(500).json({ error: err.message || 'Lỗi xuất Excel Đơn vị thông báo phép.' });
   }
 });
 

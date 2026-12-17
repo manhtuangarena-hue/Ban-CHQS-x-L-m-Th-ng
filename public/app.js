@@ -3,6 +3,7 @@
     villages: [],
     today: '',
     permitImageDataUrl: null,
+    unitPermitImageDataUrl: null,
     lastSubmittedRecord: null,
     loginType: 'admin',
     token: sessionStorage.getItem('chqs_token') || '',
@@ -10,13 +11,37 @@
     roleLabel: sessionStorage.getItem('chqs_roleLabel') || '',
     village: sessionStorage.getItem('chqs_village') || '',
     currentItems: [],
+    currentUnitNotices: [],
+    activeSubtab: 'declarations',
   };
 
   // Elements - Navigation
   const navTabs = document.querySelectorAll('.nav-tab[data-tab]');
   const navQrBtn = document.getElementById('nav-qr-btn');
   const viewDeclaration = document.getElementById('view-declaration');
+  const viewUnitNotice = document.getElementById('view-unit-notice');
   const viewManagement = document.getElementById('view-management');
+
+  // Elements - Unit Notice Form
+  const unitNoticeFormCard = document.getElementById('unit-notice-form-card');
+  const unitNoticeForm = document.getElementById('unit-notice-form');
+  const unitFormError = document.getElementById('unit-form-error');
+  const unVillageSelect = document.getElementById('un-village');
+  const unStartDateInput = document.getElementById('un-startDate');
+  const unReturnDateInput = document.getElementById('un-returnDate');
+  const unStartDatePicker = document.getElementById('un-startDatePicker');
+  const unReturnDatePicker = document.getElementById('un-returnDatePicker');
+  const unUploadBox = document.getElementById('un-upload-box');
+  const unPermitImageInput = document.getElementById('un-permitImage');
+  const unUploadPreview = document.getElementById('un-upload-preview');
+  const unPreviewImg = document.getElementById('un-preview-img');
+  const unPreviewName = document.getElementById('un-preview-name');
+  const unRemoveImageBtn = document.getElementById('un-remove-image-btn');
+  const unSubmitBtn = document.getElementById('un-submit-btn');
+  const unitSuccessCard = document.getElementById('unit-notice-success-card');
+  const unSuccessId = document.getElementById('un-success-id');
+  const unSuccessSummary = document.getElementById('un-success-summary');
+  const unNewBtn = document.getElementById('un-new-btn');
 
   // Elements - Declaration Form
   const declarationFormCard = document.getElementById('declaration-form-card');
@@ -77,12 +102,25 @@
   const gasCodeText = document.getElementById('gas-code-text');
   const copyGasCodeBtn = document.getElementById('copy-gas-code-btn');
 
-  // Filters & Table
+  // Filters & Table - Declarations
   const filterVillage = document.getElementById('filter-village');
   const filterStatus = document.getElementById('filter-status');
   const filterSearch = document.getElementById('filter-search');
   const declarationsTbody = document.getElementById('declarations-tbody');
   const emptyState = document.getElementById('empty-state');
+
+  // Dashboard Sub-tabs & Unit Notices Table
+  const subtabBtns = document.querySelectorAll('.subtab-btn[data-subtab]');
+  const subpanelDeclarations = document.getElementById('subpanel-declarations');
+  const subpanelUnitNotices = document.getElementById('subpanel-unit-notices');
+  const subtabCountDecl = document.getElementById('subtab-count-decl');
+  const subtabCountUnit = document.getElementById('subtab-count-unit');
+  const unStorageNotice = document.getElementById('un-storage-notice');
+  const unFilterVillage = document.getElementById('un-filter-village');
+  const unFilterType = document.getElementById('un-filter-type');
+  const unFilterSearch = document.getElementById('un-filter-search');
+  const unitNoticesTbody = document.getElementById('unit-notices-tbody');
+  const unEmptyState = document.getElementById('un-empty-state');
 
   // Modals
   const imageModal = document.getElementById('image-modal');
@@ -164,6 +202,8 @@
 
   attachVNDateMask(startDateInput, startDatePicker);
   attachVNDateMask(returnDateInput, returnDatePicker);
+  attachVNDateMask(unStartDateInput, unStartDatePicker);
+  attachVNDateMask(unReturnDateInput, unReturnDatePicker);
   attachVNDateMask(editStartDateInput, null);
   attachVNDateMask(editReturnDateInput, null);
 
@@ -189,24 +229,48 @@
       .replace(/'/g, '&#39;');
   }
 
-  function switchTab(tabName) {
+  function switchTab(tabName, updateHash = true) {
     navTabs.forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.tab === tabName);
     });
     viewDeclaration.classList.toggle('active', tabName === 'declaration');
+    if (viewUnitNotice) {
+      viewUnitNotice.classList.toggle('active', tabName === 'unit-notice');
+    }
     viewManagement.classList.toggle('active', tabName === 'management');
 
     if (tabName === 'management') {
-      window.location.hash = 'quan-ly';
+      if (updateHash && window.location.hash !== '#quan-ly') {
+        window.location.hash = 'quan-ly';
+      }
       if (state.token) {
         showDashboard();
       } else {
         showLogin();
       }
+    } else if (tabName === 'unit-notice') {
+      if (updateHash && window.location.hash !== '#don-vi-thong-bao') {
+        window.location.hash = 'don-vi-thong-bao';
+      }
     } else {
-      window.location.hash = 'khai-bao';
+      if (updateHash && window.location.hash !== '#khai-bao') {
+        window.location.hash = 'khai-bao';
+      }
     }
   }
+
+  function syncTabFromHash() {
+    const hash = window.location.hash;
+    if (hash === '#quan-ly') {
+      switchTab('management', false);
+    } else if (hash === '#don-vi-thong-bao') {
+      switchTab('unit-notice', false);
+    } else {
+      switchTab('declaration', false);
+    }
+  }
+
+  window.addEventListener('hashchange', syncTabFromHash);
 
   navTabs.forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.tab));
@@ -221,7 +285,7 @@
       state.today = data.today || '';
 
       state.villages.forEach((v) => {
-        [villageSelect, filterVillage, loginVillage, editVillageSelect].forEach((sel) => {
+        [villageSelect, unVillageSelect, filterVillage, unFilterVillage, loginVillage, editVillageSelect].forEach((sel) => {
           if (!sel) return;
           const opt = document.createElement('option');
           opt.value = v;
@@ -328,6 +392,145 @@
     uploadPreview.classList.remove('visible');
   });
 
+  // Unit Notice image upload + compression
+  if (unUploadBox && unPermitImageInput) {
+    unUploadBox.addEventListener('click', () => unPermitImageInput.click());
+
+    unPermitImageInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      hideError(unitFormError);
+      unPreviewName.textContent = 'Đang nén ảnh dưới 500KB...';
+      unUploadPreview.classList.add('visible');
+
+      try {
+        const { dataUrl, sizeKB } = await compressImageUnder500KB(file);
+        state.unitPermitImageDataUrl = dataUrl;
+        unPreviewImg.src = dataUrl;
+        unPreviewName.textContent = `${file.name} (đã nén: ${sizeKB} KB)`;
+      } catch (err) {
+        showError(unitFormError, 'Không thể xử lý ảnh đã chọn. Vui lòng thử ảnh khác.');
+        unPermitImageInput.value = '';
+        unUploadPreview.classList.remove('visible');
+      }
+    });
+
+    unRemoveImageBtn.addEventListener('click', () => {
+      state.unitPermitImageDataUrl = null;
+      unPermitImageInput.value = '';
+      unPreviewImg.src = '';
+      unUploadPreview.classList.remove('visible');
+    });
+  }
+
+  // Unit Notice Form Submit
+  if (unitNoticeForm) {
+    unitNoticeForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideError(unitFormError);
+
+      const leaveTypeChecked = unitNoticeForm.querySelector('input[name="unLeaveType"]:checked');
+      const rawStart = unStartDateInput.value.trim();
+      const rawReturn = unReturnDateInput.value.trim();
+      const startDateYMD = rawStart ? parseVNDateToYMD(rawStart) : '';
+      const returnDateYMD = rawReturn ? parseVNDateToYMD(rawReturn) : '';
+
+      const payload = {
+        unit: unitNoticeForm.unit.value.trim(),
+        notifierName: unitNoticeForm.notifierName.value.trim(),
+        notifierPhone: unitNoticeForm.notifierPhone.value.trim(),
+        fullName: unitNoticeForm.fullName.value.trim(),
+        rankPosition: unitNoticeForm.rankPosition.value.trim(),
+        village: unitNoticeForm.village.value,
+        leaveType: leaveTypeChecked ? leaveTypeChecked.value : 'Nghỉ phép',
+        startDate: startDateYMD || '',
+        returnDate: returnDateYMD || '',
+        permitNumber: unitNoticeForm.permitNumber.value.trim(),
+        note: unitNoticeForm.note ? unitNoticeForm.note.value.trim() : '',
+        permitImage: state.unitPermitImageDataUrl,
+      };
+
+      if (!payload.unit || !payload.notifierName || !payload.notifierPhone || !payload.fullName) {
+        showError(unitFormError, 'Vui lòng nhập đầy đủ các mục bắt buộc (*): Đơn vị, Cán bộ/Người thông báo, SĐT liên hệ của đơn vị và Họ tên quân nhân.');
+        return;
+      }
+
+      if ((rawStart && !startDateYMD) || (rawReturn && !returnDateYMD)) {
+        showError(unitFormError, 'Vui lòng nhập Từ ngày / Đến ngày theo đúng định dạng ngày/tháng/năm (ví dụ: 17/12/2026).');
+        return;
+      }
+
+      if (startDateYMD && returnDateYMD && returnDateYMD < startDateYMD) {
+        showError(unitFormError, 'Đến ngày không được nhỏ hơn Từ ngày.');
+        return;
+      }
+
+      unSubmitBtn.disabled = true;
+      unSubmitBtn.textContent = 'Đang gửi thông báo...';
+
+      try {
+        const res = await fetch('/api/unit-notices', {
+          method: 'POST',
+          headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+          body: JSON.stringify(payload),
+        });
+        const data = await safeParseResponse(res);
+        if (!res.ok) {
+          throw new Error(data.error || 'Không thể gửi thông báo phép.');
+        }
+
+        renderUnitNoticeSuccess(data);
+      } catch (err) {
+        showError(unitFormError, err.message);
+      } finally {
+        unSubmitBtn.disabled = false;
+        unSubmitBtn.textContent = 'Gửi thông báo tới Ban CHQS xã';
+      }
+    });
+  }
+
+  function renderUnitNoticeSuccess(record) {
+    unitNoticeFormCard.style.display = 'none';
+    unitSuccessCard.classList.add('visible');
+    unSuccessId.textContent = record.id;
+
+    const dateRange =
+      record.startDate || record.returnDate
+        ? `${record.startDate ? formatDateVN(record.startDate) : '---'} &rarr; ${record.returnDate ? formatDateVN(record.returnDate) : '---'}`
+        : 'Chưa ghi cụ thể';
+
+    unSuccessSummary.innerHTML = `
+      <div class="summary-item"><strong>Đơn vị giải quyết phép</strong>${escapeHtml(record.unit)}</div>
+      <div class="summary-item"><strong>Cán bộ / Người thông báo</strong>${escapeHtml(record.notifierName)} (${escapeHtml(record.notifierPhone)})</div>
+      <div class="summary-item"><strong>Họ tên quân nhân</strong>${escapeHtml(record.fullName)}</div>
+      <div class="summary-item"><strong>Cấp bậc / Chức vụ</strong>${escapeHtml(record.rankPosition || '---')}</div>
+      <div class="summary-item"><strong>Thôn / Bản về nghỉ</strong>${escapeHtml(record.village || 'Chưa chọn')}</div>
+      <div class="summary-item"><strong>Loại nghỉ</strong>${escapeHtml(record.leaveType)}</div>
+      <div class="summary-item"><strong>Thời gian nghỉ</strong>${dateRange}</div>
+      <div class="summary-item"><strong>Số giấy phép / Quyết định</strong>${escapeHtml(record.permitNumber || '---')}</div>
+      ${
+        record.note
+          ? `<div class="summary-item full-width"><strong>Ghi chú / Nội dung gửi Ban CHQS xã</strong><div class="summary-note-text">${escapeHtml(record.note)}</div></div>`
+          : ''
+      }
+    `;
+  }
+
+  if (unNewBtn) {
+    unNewBtn.addEventListener('click', () => {
+      unitNoticeForm.reset();
+      if (unStartDatePicker) unStartDatePicker.value = '';
+      if (unReturnDatePicker) unReturnDatePicker.value = '';
+      state.unitPermitImageDataUrl = null;
+      unPermitImageInput.value = '';
+      unPreviewImg.src = '';
+      unUploadPreview.classList.remove('visible');
+      hideError(unitFormError);
+      unitSuccessCard.classList.remove('visible');
+      unitNoticeFormCard.style.display = 'block';
+    });
+  }
+
   function showError(el, msg) {
     el.textContent = msg;
     el.classList.add('visible');
@@ -357,6 +560,7 @@
       startDate: startDateYMD || '',
       returnDate: returnDateYMD || '',
       permitNumber: declarationForm.permitNumber.value.trim(),
+      senderNote: declarationForm.senderNote ? declarationForm.senderNote.value.trim() : '',
       permitImage: state.permitImageDataUrl,
     };
 
@@ -422,6 +626,11 @@
       <div class="summary-item"><strong>Hình thức nghỉ</strong>${escapeHtml(record.leaveType)}</div>
       <div class="summary-item"><strong>Thời gian nghỉ phép</strong>${formatDateVN(record.startDate)} &rarr; ${formatDateVN(record.returnDate)}</div>
       <div class="summary-item"><strong>Số giấy nghỉ phép</strong>${escapeHtml(record.permitNumber)}</div>
+      ${
+        record.senderNote
+          ? `<div class="summary-item full-width"><strong>Ghi chú / Nội dung gửi Ban CHQS xã</strong><div class="summary-note-text">${escapeHtml(record.senderNote)}</div></div>`
+          : ''
+      }
     `;
   }
 
@@ -446,7 +655,7 @@
 
     const canvas = document.createElement('canvas');
     canvas.width = 900;
-    canvas.height = 1120;
+    canvas.height = rec.senderNote ? 1180 : 1120;
     const ctx = canvas.getContext('2d');
 
     ctx.fillStyle = '#FFFFFF';
@@ -488,6 +697,9 @@
       ['Ngày phải trả phép:', formatDateVN(rec.returnDate)],
       ['Thời gian khai báo:', new Date(rec.createdAt).toLocaleString('vi-VN')],
     ];
+    if (rec.senderNote) {
+      rows.push(['Ghi chú gửi Ban CHQS:', rec.senderNote.replace(/\s+/g, ' ').slice(0, 62)]);
+    }
 
     let y = 235;
     ctx.textAlign = 'left';
@@ -525,10 +737,10 @@
     ctx.textAlign = 'center';
     ctx.fillStyle = '#1B4D3E';
     ctx.font = 'bold 18px Segoe UI, Arial, sans-serif';
-    ctx.fillText('XÁC NHẬN CỦA HỆ THỐNG BAN CHQS XÃ LÂM THƯỢNG', canvas.width / 2, 1000);
+    ctx.fillText('XÁC NHẬN CỦA HỆ THỐNG BAN CHQS XÃ LÂM THƯỢNG', canvas.width / 2, canvas.height - 120);
     ctx.fillStyle = '#55645E';
     ctx.font = 'italic 16px Segoe UI, Arial, sans-serif';
-    ctx.fillText('Phiếu được xuất tự động từ Hệ thống Khai báo Quân nhân Nghỉ phép', canvas.width / 2, 1032);
+    ctx.fillText('Phiếu được xuất tự động từ Hệ thống Khai báo Quân nhân Nghỉ phép', canvas.width / 2, canvas.height - 88);
 
     const link = document.createElement('a');
     link.download = `Phieu-xac-nhan-khai-bao-${rec.id}.png`;
@@ -579,13 +791,48 @@
 
     if (isAdmin) {
       filterVillage.disabled = false;
+      if (unFilterVillage) unFilterVillage.disabled = false;
     } else {
       filterVillage.value = state.village;
       filterVillage.disabled = true;
+      if (unFilterVillage) {
+        unFilterVillage.value = state.village;
+        unFilterVillage.disabled = true;
+      }
     }
 
+    switchDashboardSubtab(state.activeSubtab || 'declarations');
     loadDeclarations();
+    loadUnitNotices();
   }
+
+  function switchDashboardSubtab(subtab) {
+    state.activeSubtab = subtab;
+    subtabBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.subtab === subtab);
+    });
+    if (subpanelDeclarations) {
+      subpanelDeclarations.classList.toggle('active', subtab === 'declarations');
+    }
+    if (subpanelUnitNotices) {
+      subpanelUnitNotices.classList.toggle('active', subtab === 'unit-notices');
+    }
+    if (exportExcelBtn) {
+      exportExcelBtn.textContent =
+        subtab === 'unit-notices' ? 'Xuất Excel Đơn vị báo phép' : 'Xuất báo cáo Excel';
+    }
+  }
+
+  subtabBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      switchDashboardSubtab(btn.dataset.subtab);
+      if (btn.dataset.subtab === 'unit-notices') {
+        loadUnitNotices();
+      } else {
+        loadDeclarations();
+      }
+    });
+  });
 
   loginForm.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -643,6 +890,10 @@
     sessionStorage.removeItem('chqs_village');
     filterVillage.disabled = false;
     filterVillage.value = 'all';
+    if (unFilterVillage) {
+      unFilterVillage.disabled = false;
+      unFilterVillage.value = 'all';
+    }
     showLogin();
   });
 
@@ -692,6 +943,196 @@
     document.getElementById('stat-warning').textContent = summary.warning ?? 0;
     document.getElementById('stat-overdue').textContent = summary.overdue ?? 0;
     document.getElementById('stat-returned').textContent = summary.returned ?? 0;
+    if (subtabCountDecl) subtabCountDecl.textContent = summary.total ?? 0;
+  }
+
+  async function loadUnitNotices() {
+    if (!state.token || !unitNoticesTbody) return;
+    const params = new URLSearchParams();
+    if (state.role === 'admin' && unFilterVillage && unFilterVillage.value !== 'all') {
+      params.set('village', unFilterVillage.value);
+    }
+    if (unFilterType && unFilterType.value !== 'all') {
+      params.set('leaveType', unFilterType.value);
+    }
+    if (unFilterSearch && unFilterSearch.value.trim()) {
+      params.set('q', unFilterSearch.value.trim());
+    }
+
+    try {
+      const res = await fetch(`/api/unit-notices?${params.toString()}`, {
+        headers: { Authorization: `Bearer ${state.token}` },
+      });
+      if (res.status === 401) return;
+      const data = await safeParseResponse(res);
+      if (!res.ok) throw new Error(data.error || 'Lỗi tải danh sách Đơn vị thông báo.');
+      state.currentUnitNotices = data.items || [];
+
+      if (unStorageNotice) {
+        unStorageNotice.style.display =
+          state.role === 'admin' && data.storageMode === 'local_fallback' ? 'block' : 'none';
+      }
+
+      if (data.summary) {
+        document.getElementById('un-stat-total').textContent = data.summary.total ?? 0;
+        document.getElementById('un-stat-pending').textContent = data.summary.pending ?? 0;
+        document.getElementById('un-stat-confirmed').textContent = data.summary.confirmed ?? 0;
+        document.getElementById('un-stat-matched').textContent = data.summary.matched ?? 0;
+        if (subtabCountUnit) subtabCountUnit.textContent = data.summary.total ?? 0;
+      }
+
+      renderUnitNoticesTable(state.currentUnitNotices);
+    } catch (err) {
+      console.error('Lỗi tải danh sách đơn vị thông báo:', err);
+    }
+  }
+
+  function renderUnitNoticesTable(items) {
+    if (!unitNoticesTbody) return;
+    unitNoticesTbody.innerHTML = '';
+    if (!items.length) {
+      if (unEmptyState) unEmptyState.style.display = 'block';
+      return;
+    }
+    if (unEmptyState) unEmptyState.style.display = 'none';
+
+    const isAdmin = state.role === 'admin';
+
+    items.forEach((item, index) => {
+      const tr = document.createElement('tr');
+      const phoneClean = String(item.notifierPhone || '').replace(/\s+/g, '');
+      const dateHtml =
+        item.startDate || item.returnDate
+          ? `<div>Từ: ${item.startDate ? formatDateVN(item.startDate) : '---'}</div><div>Đến: <strong>${item.returnDate ? formatDateVN(item.returnDate) : '---'}</strong></div>`
+          : `<span style="color: var(--text-muted);">Chưa ghi cụ thể</span>`;
+
+      const matchBadge = item.matchedDeclaration
+        ? `<span class="status-badge badge-green">&#10004; Chiến sĩ/Thôn đã khai báo</span>`
+        : `<span class="status-badge badge-yellow">Chưa khai báo tại địa phương</span>`;
+
+      const confirmStatusHtml = item.receivedConfirmed
+        ? `<br/><span class="sub-badge sub-badge-done">&#10004; Ban CHQS đã tiếp nhận</span>`
+        : `<br/><span class="sub-badge sub-badge-muted">Mới nhận từ đơn vị</span>`;
+
+      let actionHtml = '';
+      if (isAdmin) {
+        actionHtml = `
+          <div class="action-stack">
+            <label class="stamp-check ${item.receivedConfirmed ? 'checked' : ''}">
+              <input type="checkbox" class="unit-confirm-checkbox" data-id="${escapeHtml(item.id)}" ${item.receivedConfirmed ? 'checked' : ''} />
+              <span>Ban CHQS đã tiếp nhận</span>
+            </label>
+            <div class="action-row">
+              <button type="button" class="btn btn-danger btn-sm delete-unit-notice-btn" data-id="${escapeHtml(item.id)}" data-name="${escapeHtml(item.fullName)}">Xóa</button>
+            </div>
+          </div>
+        `;
+      } else {
+        actionHtml = item.receivedConfirmed
+          ? `<span class="sub-badge sub-badge-done">&#10004; Ban CHQS đã tiếp nhận</span>`
+          : `<span class="sub-badge sub-badge-info">Thông báo trước để thôn nắm</span>`;
+      }
+
+      tr.innerHTML = `
+        <td>
+          <strong>#${index + 1}</strong><br/>
+          <span style="font-size: 0.76rem; color: var(--text-muted);">${escapeHtml(item.id)}</span>
+        </td>
+        <td>
+          <strong style="color: var(--army-green);">${escapeHtml(item.unit)}</strong><br/>
+          <span>Người báo: ${escapeHtml(item.notifierName)}</span><br/>
+          <span style="font-size: 0.82rem; color: var(--text-muted);">SĐT: <a class="phone-inline-link" href="tel:${escapeHtml(phoneClean)}">${escapeHtml(item.notifierPhone)}</a></span>
+        </td>
+        <td>
+          <strong>${escapeHtml(item.fullName)}</strong>${item.rankPosition ? `<br/><span>${escapeHtml(item.rankPosition)}</span>` : ''}
+          <div style="font-size: 0.82rem; color: var(--text-muted); margin-top: 2px;">
+            <span class="sub-badge sub-badge-info" style="margin-top: 0;">${escapeHtml(item.leaveType)}</span>
+            ${item.permitNumber ? ` &bull; Số GP/QĐ: <strong>${escapeHtml(item.permitNumber)}</strong>` : ''}
+          </div>
+          ${
+            item.permitImageUrl
+              ? `<button type="button" class="btn btn-outline btn-sm view-photo-btn" data-url="${escapeHtml(item.permitImageUrl)}" style="margin-top: 6px;">Xem ảnh giấy phép / công văn</button>`
+              : ''
+          }
+        </td>
+        <td>
+          <strong>${escapeHtml(item.village || 'Chưa xác định')}</strong>
+        </td>
+        <td>
+          ${dateHtml}
+          <div style="font-size: 0.75rem; color: var(--text-muted); margin-top: 4px;">
+            Báo lúc: ${new Date(item.createdAt).toLocaleString('vi-VN')}
+          </div>
+        </td>
+        <td>
+          ${
+            item.note
+              ? `<div class="sender-note-cell">${escapeHtml(item.note)}</div>`
+              : `<span class="sender-note-empty">Không có</span>`
+          }
+        </td>
+        <td>
+          ${matchBadge}
+          ${confirmStatusHtml}
+        </td>
+        <td>${actionHtml}</td>
+      `;
+
+      unitNoticesTbody.appendChild(tr);
+    });
+  }
+
+  if (unitNoticesTbody) {
+    unitNoticesTbody.addEventListener('change', async (e) => {
+      const cb = e.target.closest('.unit-confirm-checkbox');
+      if (!cb) return;
+      const id = cb.dataset.id;
+      cb.disabled = true;
+      try {
+        const res = await fetch(`/api/unit-notices/${encodeURIComponent(id)}/confirm`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${state.token}`,
+          },
+          body: JSON.stringify({ receivedConfirmed: cb.checked }),
+        });
+        if (!res.ok) throw new Error('Không thể cập nhật trạng thái tiếp nhận.');
+        await loadUnitNotices();
+      } catch (err) {
+        alert(err.message);
+        cb.checked = !cb.checked;
+        cb.disabled = false;
+      }
+    });
+
+    unitNoticesTbody.addEventListener('click', async (e) => {
+      const delBtn = e.target.closest('.delete-unit-notice-btn');
+      if (delBtn) {
+        const id = delBtn.dataset.id;
+        const name = delBtn.dataset.name;
+        if (!window.confirm(`Bạn có chắc muốn xóa thông báo của đơn vị về quân nhân "${name}" (${id})?`)) return;
+        delBtn.disabled = true;
+        try {
+          const res = await fetch(`/api/unit-notices/${encodeURIComponent(id)}`, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${state.token}` },
+          });
+          if (!res.ok) throw new Error('Không thể xóa thông báo đơn vị.');
+          await loadUnitNotices();
+        } catch (err) {
+          alert(err.message);
+          delBtn.disabled = false;
+        }
+        return;
+      }
+
+      const photoBtn = e.target.closest('.view-photo-btn');
+      if (photoBtn) {
+        modalPermitImg.src = photoBtn.dataset.url;
+        imageModal.classList.add('visible');
+      }
+    });
   }
 
   function getBadgeClass(color) {
@@ -805,6 +1246,13 @@
           <span class="status-badge ${getBadgeClass(item.statusColor)}">${escapeHtml(item.statusLabel)}</span>
         </td>
         <td>
+          ${
+            item.senderNote
+              ? `<div class="sender-note-cell">${escapeHtml(item.senderNote)}</div>`
+              : `<span class="sender-note-empty">Không có</span>`
+          }
+        </td>
+        <td>
           <div class="note-box">
             <textarea class="note-input" data-id="${escapeHtml(item.id)}" placeholder="Chấp hành tốt...">${escapeHtml(item.disciplineNote || '')}</textarea>
             <div class="note-actions">
@@ -906,6 +1354,8 @@
       document.getElementById('edit-permitNumber').value = record.permitNumber;
       editStartDateInput.value = formatDateVN(record.startDate);
       editReturnDateInput.value = formatDateVN(record.returnDate);
+      const editSenderNoteEl = document.getElementById('edit-senderNote');
+      if (editSenderNoteEl) editSenderNoteEl.value = record.senderNote || '';
       editModal.classList.add('visible');
       return;
     }
@@ -999,6 +1449,9 @@
           permitNumber: document.getElementById('edit-permitNumber').value.trim(),
           startDate: startDateYMD,
           returnDate: returnDateYMD,
+          senderNote: document.getElementById('edit-senderNote')
+            ? document.getElementById('edit-senderNote').value.trim()
+            : undefined,
         }),
       });
       const data = await res.json();
@@ -1024,16 +1477,37 @@
     searchTimer = setTimeout(loadDeclarations, 250);
   });
 
-  // Export Excel (Admin only)
+  if (unFilterVillage) unFilterVillage.addEventListener('change', loadUnitNotices);
+  if (unFilterType) unFilterType.addEventListener('change', loadUnitNotices);
+  let unSearchTimer = null;
+  if (unFilterSearch) {
+    unFilterSearch.addEventListener('input', () => {
+      clearTimeout(unSearchTimer);
+      unSearchTimer = setTimeout(loadUnitNotices, 250);
+    });
+  }
+
+  // Export Excel (Admin only - exports active subtab list)
   exportExcelBtn.addEventListener('click', async () => {
+    const isUnitTab = state.activeSubtab === 'unit-notices';
     const params = new URLSearchParams();
-    if (filterVillage.value !== 'all') params.set('village', filterVillage.value);
-    if (filterStatus.value !== 'all') params.set('status', filterStatus.value);
+    if (isUnitTab) {
+      if (unFilterVillage && unFilterVillage.value !== 'all') params.set('village', unFilterVillage.value);
+      if (unFilterType && unFilterType.value !== 'all') params.set('leaveType', unFilterType.value);
+    } else {
+      if (filterVillage.value !== 'all') params.set('village', filterVillage.value);
+      if (filterStatus.value !== 'all') params.set('status', filterStatus.value);
+    }
+
+    const endpoint = isUnitTab ? '/api/unit-notices/export-excel' : '/api/export-excel';
+    const filename = isUnitTab
+      ? `Don-vi-thong-bao-phep-Lam-Thuong-${state.today || 'export'}.xlsx`
+      : `Bao-cao-quan-nhan-nghi-phep-Lam-Thuong-${state.today || 'export'}.xlsx`;
 
     exportExcelBtn.disabled = true;
     exportExcelBtn.textContent = 'Đang xuất Excel...';
     try {
-      const res = await fetch(`/api/export-excel?${params.toString()}`, {
+      const res = await fetch(`${endpoint}?${params.toString()}`, {
         headers: { Authorization: `Bearer ${state.token}` },
       });
       if (!res.ok) throw new Error('Không thể xuất báo cáo Excel.');
@@ -1041,14 +1515,14 @@
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `Bao-cao-quan-nhan-nghi-phep-Lam-Thuong-${state.today || 'export'}.xlsx`;
+      a.download = filename;
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {
       alert(err.message);
     } finally {
       exportExcelBtn.disabled = false;
-      exportExcelBtn.textContent = 'Xuất báo cáo Excel';
+      exportExcelBtn.textContent = isUnitTab ? 'Xuất Excel Đơn vị báo phép' : 'Xuất báo cáo Excel';
     }
   });
 
@@ -1142,6 +1616,7 @@
         : 'Đã chuyển về chế độ lưu trữ cục bộ.';
       gasSuccess.style.display = 'block';
       await loadDeclarations();
+      await loadUnitNotices();
     } catch (err) {
       showError(gasError, err.message);
     } finally {
@@ -1210,8 +1685,6 @@
   // Init
   setLoginMode('admin');
   loadConfig().then(() => {
-    if (window.location.hash === '#quan-ly') {
-      switchTab('management');
-    }
+    syncTabFromHash();
   });
 })();
