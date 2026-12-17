@@ -1,3 +1,4 @@
 {
-  "gasWebAppUrl": "https://script.google.com/macros/s/AKfycbzDl4o0cpJmxWJ6fOdvhXChkbwKyDqCTHXh1H6Gq7ThK2hLducYWsrNIzqb9N0lIe7x3A/exec"
+  "gasWebAppUrl": "https://script.google.com/macros/s/AKfycbzDl4o0cpJmxWJ6fOdvhXChkbwKyDqCTHXh1H6Gq7ThK2hLducYWsrNIzqb9N0lIe7x3A/exec",
+  "publicBaseUrl": "https://banchqs-lamthuong.vercel.app"
 }

@@ -123,9 +123,12 @@ function saveGasUrl(url) {
   fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2), 'utf8');
 }
 
+const DEFAULT_PUBLIC_BASE_URL = 'https://banchqs-lamthuong.vercel.app';
+
 function getPublicBaseUrl() {
   if (process.env.PUBLIC_URL) return process.env.PUBLIC_URL.trim().replace(/\/+$/, '');
-  return String(getConfigData().publicBaseUrl || '').trim().replace(/\/+$/, '');
+  const configured = String(getConfigData().publicBaseUrl || '').trim().replace(/\/+$/, '');
+  return configured || DEFAULT_PUBLIC_BASE_URL;
 }
 
 function savePublicBaseUrl(url) {
@@ -623,11 +626,11 @@ app.get('/api/admin/gas-script', requireAuth, requireAdmin, (req, res) => {
   }
 });
 
-// QR Code generator (uses current origin passed by client, or falls back to request host)
+// QR Code generator (defaults to official public domain https://banchqs-lamthuong.vercel.app/#khai-bao)
 app.get('/api/qr', async (req, res) => {
   try {
     const requestedUrl = String(req.query.url || '').trim();
-    const targetUrl = requestedUrl || `${getPublicBaseUrl() || `${req.protocol}://${req.get('host')}`}/#khai-bao`;
+    const targetUrl = requestedUrl || `${getPublicBaseUrl()}/#khai-bao`;
 
     const dataUrl = await QRCode.toDataURL(targetUrl, {
       width: 320,

@@ -2,6 +2,7 @@
   const state = {
     villages: [],
     today: '',
+    publicBaseUrl: 'https://banchqs-lamthuong.vercel.app',
     permitImageDataUrl: null,
     unitPermitImageDataUrl: null,
     lastSubmittedRecord: null,
@@ -283,6 +284,9 @@
       const data = await res.json();
       state.villages = data.villages || [];
       state.today = data.today || '';
+      if (data.publicBaseUrl) {
+        state.publicBaseUrl = String(data.publicBaseUrl).replace(/\/+$/, '');
+      }
 
       state.villages.forEach((v) => {
         [villageSelect, unVillageSelect, filterVillage, unFilterVillage, loginVillage, editVillageSelect].forEach((sel) => {
@@ -1526,9 +1530,10 @@
     }
   });
 
-  // QR Modal & Direct Download (automatically uses current window.location.origin)
+  // QR Modal & Direct Download (uses official public domain https://banchqs-lamthuong.vercel.app)
   async function fetchCurrentQrData() {
-    const targetUrl = `${window.location.origin}/#khai-bao`;
+    const baseUrl = (state.publicBaseUrl || 'https://banchqs-lamthuong.vercel.app').replace(/\/+$/, '');
+    const targetUrl = `${baseUrl}/#khai-bao`;
     const res = await fetch(`/api/qr?url=${encodeURIComponent(targetUrl)}`);
     return safeParseResponse(res);
   }
