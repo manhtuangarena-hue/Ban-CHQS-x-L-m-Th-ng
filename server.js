@@ -1,5 +1,6 @@
 const express = require('express');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const XLSX = require('xlsx');
@@ -86,21 +87,27 @@ function verifyToken(token) {
   }
 }
 
+const IS_SERVERLESS = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
 const DATA_DIR = path.join(__dirname, 'data');
-const DATA_FILE = path.join(DATA_DIR, 'declarations.json');
-const UNIT_NOTICES_FILE = path.join(DATA_DIR, 'unit-notices.json');
-const CONFIG_FILE = path.join(DATA_DIR, 'config.json');
+const BUNDLED_CONFIG_FILE = path.join(DATA_DIR, 'config.json');
+const RUNTIME_DIR = IS_SERVERLESS ? path.join(os.tmpdir(), 'bchqs-lam-thuong') : DATA_DIR;
+const DATA_FILE = path.join(RUNTIME_DIR, 'declarations.json');
+const UNIT_NOTICES_FILE = path.join(RUNTIME_DIR, 'unit-notices.json');
+const CONFIG_FILE = IS_SERVERLESS ? path.join(RUNTIME_DIR, 'config.json') : BUNDLED_CONFIG_FILE;
 const GAS_SCRIPT_FILE = path.join(__dirname, 'google-apps-script', 'Code.gs');
-const UPLOADS_DIR = path.join(__dirname, 'uploads');
+const UPLOADS_DIR = IS_SERVERLESS ? null : path.join(__dirname, 'uploads');
 const PUBLIC_DIR = path.join(__dirname, 'public');
 
 function getConfigData() {
-  try {
-    if (fs.existsSync(CONFIG_FILE)) {
-      const raw = fs.readFileSync(CONFIG_FILE, 'utf8').replace(/^\uFEFF/, '');
-      return JSON.parse(raw);
-    }
-  } catch (_) {}
+  const candidates = IS_SERVERLESS ? [CONFIG_FILE, BUNDLED_CONFIG_FILE] : [CONFIG_FILE];
+  for (const filePath of candidates) {
+    try {
+      if (fs.existsSync(filePath)) {
+        const raw = fs.readFileSync(filePath, 'utf8').replace(/^\uFEFF/, '');
+        return JSON.parse(raw);
+      }
+    } catch (_) {}
+  }
   return {};
 }
 
@@ -216,9 +223,8 @@ async function gasPostUnitNotice(payload) {
 }
 
 function ensureDirs() {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  if (!fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
-  if (!fs.existsSync(PUBLIC_DIR)) fs.mkdirSync(PUBLIC_DIR, { recursive: true });
+  if (!fs.existsSync(RUNTIME_DIR)) fs.mkdirSync(RUNTIME_DIR, { recursive: true });
+  if (UPLOADS_DIR && !fs.existsSync(UPLOADS_DIR)) fs.mkdirSync(UPLOADS_DIR, { recursive: true });
 }
 
 function getLocalDateString(offsetDays = 0) {
@@ -503,9 +509,19 @@ function saveBase64Image(dataUrl, id) {
   if (buffer.length > 6 * 1024 * 1024) {
     throw new Error('Ảnh vượt quá dung lượng cho phép (tối đa 6MB).');
   }
-  const filename = `${id}-${Date.now()}.${ext}`;
-  fs.writeFileSync(path.join(UPLOADS_DIR, filename), buffer);
-  return `/uploads/${filename}`;
+  // Trên Vercel Serverless (/var/task là read-only), giữ trực tiếp dạng Base64 Data URL trong bộ nhớ
+  // thay vì tạo thư mục uploads trên đĩa (ảnh đã được nén < 500KB ở trình duyệt).
+  if (IS_SERVERLESS || !UPLOADS_DIR) {
+    return dataUrl;
+  }
+  try {
+    ensureDirs();
+    const filename = `${id}-${Date.now()}.${ext}`;
+    fs.writeFileSync(path.join(UPLOADS_DIR, filename), buffer);
+    return `/uploads/${filename}`;
+  } catch (_) {
+    return dataUrl;
+  }
 }
 
 function requireAuth(req, res, next) {
@@ -541,7 +557,9 @@ app.use((req, res, next) => {
   }
   next();
 });
-app.use('/uploads', express.static(UPLOADS_DIR));
+if (UPLOADS_DIR) {
+  app.use('/uploads', express.static(UPLOADS_DIR));
+}
 app.use(express.static(PUBLIC_DIR));
 
 // Public config
