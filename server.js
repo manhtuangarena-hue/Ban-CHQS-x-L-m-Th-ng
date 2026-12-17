@@ -1265,7 +1265,12 @@ app.post('/api/unit-notices', async (req, res) => {
       });
       if (gasAttempt.supported) {
         const saved = normalizeUnitNotice(gasAttempt.data.item || baseRecord);
-        return res.status(201).json({ ...saved, storageMode: 'google_sheets' });
+        return res.status(201).json({
+          ...saved,
+          storageMode: 'google_sheets',
+          emailSent: Boolean(gasAttempt.data.emailSent),
+          emailError: gasAttempt.data.emailError || '',
+        });
       }
     }
 
