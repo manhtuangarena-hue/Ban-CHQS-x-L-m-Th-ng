@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.vercel.banchqs_lamthuong.twa",
+      "sha256_cert_fingerprints": [
+        "CD:C2:52:57:C5:35:1C:5C:FF:C8:58:87:DC:2A:86:32:F1:0F:2F:D9:00:9C:A6:8F:B4:F7:36:93:30:54:5C:6D"
+      ]
+    }
+  }
+]

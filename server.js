@@ -563,7 +563,7 @@ app.use((req, res, next) => {
 if (UPLOADS_DIR) {
   app.use('/uploads', express.static(UPLOADS_DIR));
 }
-app.use(express.static(PUBLIC_DIR));
+app.use(express.static(PUBLIC_DIR, { dotfiles: 'allow' }));
 
 // Public config
 app.get('/api/config', (req, res) => {
