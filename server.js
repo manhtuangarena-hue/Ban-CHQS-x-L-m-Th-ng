@@ -45,7 +45,7 @@ const VILLAGE_ACCESS_CODES = {
   'Thôn Nà Kèn - Nặm Trọ': '888888',
   'Thôn Tông Áng': '999999',
   'Thôn Khánh Thiện': '101010',
-  'Thôn Khánh Hồng': '111112',
+  'Thôn Khánh Hồng': '111111',
   'Thôn Mai Sơn': '121212',
   'Thôn Bắc Sơn': '131313',
   'Thôn Sơn Đông': '141414',
